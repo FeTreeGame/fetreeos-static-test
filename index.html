@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FeTreeOS Storage Bridge Test</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: monospace; background: #1a1a2e; color: #e0e0e0; padding: 16px; }
+    h1 { font-size: 14px; margin-bottom: 12px; color: #8be9fd; }
+    .section { margin-bottom: 16px; }
+    .section-title { font-size: 11px; color: #6272a4; text-transform: uppercase; margin-bottom: 6px; }
+    .btn-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    button {
+      padding: 6px 12px; border: 1px solid #44475a; border-radius: 4px;
+      background: #282a36; color: #f8f8f2; font-family: monospace; font-size: 11px;
+      cursor: pointer;
+    }
+    button:hover { background: #44475a; }
+    #log {
+      margin-top: 12px; padding: 8px; background: #0d0d1a; border: 1px solid #44475a;
+      border-radius: 4px; max-height: 300px; overflow-y: auto; font-size: 11px;
+      line-height: 1.6;
+    }
+    .ok { color: #50fa7b; }
+    .err { color: #ff5555; }
+    .info { color: #8be9fd; }
+    .clear-btn { font-size: 10px; color: #6272a4; background: none; border: none; cursor: pointer; margin-top: 4px; }
+    .clear-btn:hover { color: #f8f8f2; }
+    .status { font-size: 11px; color: #ffb86c; margin-bottom: 12px; }
+  </style>
+</head>
+<body>
+  <h1>FeTreeOS Storage Bridge Test</h1>
+  <div class="status" id="status">Checking bridge connection...</div>
+
+  <div class="section">
+    <div class="section-title">GitHub</div>
+    <div class="btn-row">
+      <button onclick="send('github','init')">init</button>
+      <button onclick="send('github','write')">write</button>
+      <button onclick="send('github','read')">read</button>
+      <button onclick="send('github','delete')">delete</button>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">Google Drive</div>
+    <div class="btn-row">
+      <button onclick="send('google','init')">init</button>
+      <button onclick="send('google','write')">write</button>
+      <button onclick="send('google','read')">read</button>
+      <button onclick="send('google','delete')">delete</button>
+    </div>
+  </div>
+
+  <div id="log"></div>
+  <button class="clear-btn" onclick="document.getElementById('log').innerHTML=''">clear log</button>
+
+  <script>
+    const logEl = document.getElementById('log');
+    const statusEl = document.getElementById('status');
+    const pending = new Map();
+    let reqCounter = 0;
+
+    function log(msg, cls = 'info') {
+      const div = document.createElement('div');
+      div.className = cls;
+      div.textContent = msg;
+      logEl.appendChild(div);
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    function send(provider, action) {
+      const requestId = `req-${++reqCounter}`;
+      log(`[${provider}] ${action}...`);
+
+      const timeout = setTimeout(() => {
+        pending.delete(requestId);
+        log(`  TIMEOUT: no response after 15s`, 'err');
+      }, 15000);
+
+      pending.set(requestId, { resolve: (data) => {
+        clearTimeout(timeout);
+        if (data.error) {
+          log(`  ERROR: ${data.error}`, 'err');
+        } else {
+          let summary = 'OK';
+          if (action === 'init') summary = data.created ? 'OK: created' : 'OK: already exists';
+          else if (action === 'write') summary = data.created ? 'OK: created' : data.updated ? 'OK: updated' : 'OK';
+          else if (action === 'read') summary = `OK: ${(data.content || '').slice(0, 60)}`;
+          else if (action === 'delete') summary = data.deleted ? 'OK: deleted' : 'OK';
+          log(`  ${summary}`, 'ok');
+        }
+      }});
+
+      window.parent.postMessage({
+        type: 'fetreeos-storage',
+        requestId,
+        provider,
+        action,
+      }, '*');
+    }
+
+    window.addEventListener('message', (e) => {
+      if (e.data?.type !== 'fetreeos-storage-response') return;
+      const handler = pending.get(e.data.requestId);
+      if (handler) {
+        pending.delete(e.data.requestId);
+        handler.resolve(e.data);
+      }
+    });
+
+    // Check if running inside FeTreeOS iframe
+    if (window.parent === window) {
+      statusEl.textContent = 'Not inside FeTreeOS — bridge unavailable. Open this page as an iframe app in FeTreeOS.';
+      statusEl.style.color = '#ff5555';
+    } else {
+      statusEl.textContent = 'Running inside FeTreeOS — bridge ready!';
+      statusEl.style.color = '#50fa7b';
+    }
+  </script>
+</body>
+</html>
