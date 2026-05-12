@@ -17,6 +17,8 @@
       cursor: pointer;
     }
     button:hover { background: #44475a; }
+    button.accent { border-color: #bd93f9; color: #bd93f9; }
+    button.accent:hover { background: #44475a; }
     #log {
       margin-top: 12px; padding: 8px; background: #0d0d1a; border: 1px solid #44475a;
       border-radius: 4px; max-height: 300px; overflow-y: auto; font-size: 11px;
@@ -35,7 +37,7 @@
   <div class="status" id="status">Checking bridge connection...</div>
 
   <div class="section">
-    <div class="section-title">GitHub</div>
+    <div class="section-title">GitHub — Low-level CRUD</div>
     <div class="btn-row">
       <button onclick="send('github','init')">init</button>
       <button onclick="send('github','write')">write</button>
@@ -45,7 +47,7 @@
   </div>
 
   <div class="section">
-    <div class="section-title">Google Drive</div>
+    <div class="section-title">Google Drive — Low-level CRUD</div>
     <div class="btn-row">
       <button onclick="send('google','init')">init</button>
       <button onclick="send('google','write')">write</button>
@@ -54,10 +56,31 @@
     </div>
   </div>
 
+  <div class="section">
+    <div class="section-title">GitHub — App Bridge (save / load / download)</div>
+    <div class="btn-row">
+      <button class="accent" onclick="bridgeSave('github')">save</button>
+      <button class="accent" onclick="bridgeLoad('github')">load</button>
+      <button class="accent" onclick="bridgeDownload('github')">download</button>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">Google Drive — App Bridge (save / load / download)</div>
+    <div class="btn-row">
+      <button class="accent" onclick="bridgeSave('google')">save</button>
+      <button class="accent" onclick="bridgeLoad('google')">load</button>
+      <button class="accent" onclick="bridgeDownload('google')">download</button>
+    </div>
+  </div>
+
   <div id="log"></div>
   <button class="clear-btn" onclick="document.getElementById('log').innerHTML=''">clear log</button>
 
   <script>
+    const APP_ID = 'storage-test';
+    const SAMPLE_ASSET_URL = 'https://fetreegame.github.io/fetreeos-static-test/sample-asset.json';
+
     const logEl = document.getElementById('log');
     const statusEl = document.getElementById('status');
     const pending = new Map();
@@ -71,7 +94,7 @@
       logEl.scrollTop = logEl.scrollHeight;
     }
 
-    function send(provider, action) {
+    function sendRaw(provider, action, extra = {}) {
       const requestId = `req-${++reqCounter}`;
       log(`[${provider}] ${action}...`);
 
@@ -90,6 +113,9 @@
           else if (action === 'write') summary = data.created ? 'OK: created' : data.updated ? 'OK: updated' : 'OK';
           else if (action === 'read') summary = `OK: ${(data.content || '').slice(0, 60)}`;
           else if (action === 'delete') summary = data.deleted ? 'OK: deleted' : 'OK';
+          else if (action === 'save') summary = data.sha || data.fileId ? 'OK: saved' : 'OK';
+          else if (action === 'load') summary = data.content ? `OK: ${data.content.slice(0, 60)}` : 'OK: (empty)';
+          else if (action === 'download') summary = data.sha || data.fileId ? 'OK: downloaded' : 'OK';
           log(`  ${summary}`, 'ok');
         }
       }});
@@ -99,7 +125,36 @@
         requestId,
         provider,
         action,
+        ...extra,
       }, '*');
+    }
+
+    function send(provider, action) {
+      sendRaw(provider, action);
+    }
+
+    function bridgeSave(provider) {
+      sendRaw(provider, 'save', {
+        appId: APP_ID,
+        data: {
+          score: 42,
+          level: 3,
+          timestamp: new Date().toISOString(),
+          message: 'Save from static bridge test',
+        },
+      });
+    }
+
+    function bridgeLoad(provider) {
+      sendRaw(provider, 'load', { appId: APP_ID });
+    }
+
+    function bridgeDownload(provider) {
+      sendRaw(provider, 'download', {
+        appId: APP_ID,
+        url: SAMPLE_ASSET_URL,
+        filename: 'sample-asset.json',
+      });
     }
 
     window.addEventListener('message', (e) => {
@@ -111,7 +166,6 @@
       }
     });
 
-    // Check if running inside FeTreeOS iframe
     if (window.parent === window) {
       statusEl.textContent = 'Not inside FeTreeOS — bridge unavailable. Open this page as an iframe app in FeTreeOS.';
       statusEl.style.color = '#ff5555';
