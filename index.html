@@ -74,6 +74,13 @@
     </div>
   </div>
 
+  <div class="section">
+    <div class="section-title">FS Install — OS File System</div>
+    <div class="btn-row">
+      <button class="accent" onclick="fsInstall()">install (url only)</button>
+    </div>
+  </div>
+
   <div id="log"></div>
   <button class="clear-btn" onclick="document.getElementById('log').innerHTML=''">clear log</button>
 
@@ -96,7 +103,7 @@
 
     function sendRaw(provider, action, extra = {}) {
       const requestId = `req-${++reqCounter}`;
-      log(`[${provider}] ${action}...`);
+      log(`[${provider || 'OS'}] ${action}...`);
 
       const timeout = setTimeout(() => {
         pending.delete(requestId);
@@ -116,6 +123,7 @@
           else if (action === 'save') summary = data.sha || data.fileId ? 'OK: saved' : 'OK';
           else if (action === 'load') summary = data.content ? `OK: ${data.content.slice(0, 60)}` : 'OK: (empty)';
           else if (action === 'download') summary = data.sha || data.fileId ? 'OK: downloaded' : 'OK';
+          else if (action === 'fs-install') summary = data.installed ? `OK: installed as "${data.name}" (${data.nodeId})` : 'OK';
           log(`  ${summary}`, 'ok');
         }
       }});
@@ -155,6 +163,10 @@
         url: SAMPLE_ASSET_URL,
         filename: 'sample-asset.json',
       });
+    }
+
+    function fsInstall() {
+      sendRaw(null, 'fs-install', { url: SAMPLE_ASSET_URL });
     }
 
     window.addEventListener('message', (e) => {
